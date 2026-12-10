@@ -1,7 +1,7 @@
 import { chapters } from "./story.js";
 
 const maplibregl = window.maplibregl;
-const ASSET = "30";
+const ASSET = "31";
 const CREDIT = "© OpenStreetMap · Esri · OpenFreeMap";
 const LIBERTY = "https://tiles.openfreemap.org/styles/liberty";
 const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
@@ -474,7 +474,7 @@ function densifyRings(fc) {
   };
 }
 
-/** Crest arc (bearings ~55°–125°) — short enough that glyphs bend, not sit as a vertical bar. */
+/** True northern crest (NW→N→NE) so glyphs bend over the top, reading left→right. */
 function ringLabelArcs(fc) {
   return {
     type: "FeatureCollection",
@@ -491,14 +491,14 @@ function ringLabelArcs(fc) {
       });
       const cx = sx / ring.length;
       const cy = sy / ring.length;
-      // 0=N, +90=E; walk ENE→N→WNW so text rides the crest L→R.
+      // atan2(east, north): 0=N, 90=E, 180=S, 270=W.
       const withBearing = ring.map((c) => {
         const ang = (Math.atan2(c[0] - cx, c[1] - cy) * 180) / Math.PI;
         return { c, ang: ((ang % 360) + 360) % 360 };
       });
-      const arc = withBearing
-        .filter((p) => p.ang >= 55 && p.ang <= 125)
-        .sort((a, b) => b.ang - a.ang);
+      const west = withBearing.filter((p) => p.ang >= 310).sort((a, b) => a.ang - b.ang);
+      const east = withBearing.filter((p) => p.ang <= 50).sort((a, b) => a.ang - b.ang);
+      const arc = [...west, ...east];
       if (arc.length < 10) return [];
       return [
         {
