@@ -1,7 +1,7 @@
 import { chapters } from "./story.js";
 
 const maplibregl = window.maplibregl;
-const ASSET = "29";
+const ASSET = "30";
 const CREDIT = "© OpenStreetMap · Esri · OpenFreeMap";
 const LIBERTY = "https://tiles.openfreemap.org/styles/liberty";
 const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
@@ -474,13 +474,13 @@ function densifyRings(fc) {
   };
 }
 
-/** Northern arc (bearings ~35°–145°) so glyphs visibly bend over the top of each ring. */
+/** Crest arc (bearings ~55°–125°) — short enough that glyphs bend, not sit as a vertical bar. */
 function ringLabelArcs(fc) {
   return {
     type: "FeatureCollection",
     features: (fc?.features || []).flatMap((f) => {
       if (f.geometry?.type !== "LineString") return [];
-      const coords = densifyRingCoords(f.geometry.coordinates, 0.00012);
+      const coords = densifyRingCoords(f.geometry.coordinates, 0.0001);
       if (coords.length < 16) return [];
       const ring = coords.slice(0, -1);
       let sx = 0;
@@ -491,15 +491,15 @@ function ringLabelArcs(fc) {
       });
       const cx = sx / ring.length;
       const cy = sy / ring.length;
-      // Screen-north is +lat; walk east→north→west so text reads L→R over the crest.
-      const withBearing = ring.map((c, i) => {
-        const ang = (Math.atan2(c[0] - cx, c[1] - cy) * 180) / Math.PI; // 0=N, +90=E
-        return { c, i, ang: ((ang % 360) + 360) % 360 };
+      // 0=N, +90=E; walk ENE→N→WNW so text rides the crest L→R.
+      const withBearing = ring.map((c) => {
+        const ang = (Math.atan2(c[0] - cx, c[1] - cy) * 180) / Math.PI;
+        return { c, ang: ((ang % 360) + 360) % 360 };
       });
       const arc = withBearing
-        .filter((p) => p.ang >= 35 && p.ang <= 145)
-        .sort((a, b) => b.ang - a.ang); // E → N → W
-      if (arc.length < 12) return [];
+        .filter((p) => p.ang >= 55 && p.ang <= 125)
+        .sort((a, b) => b.ang - a.ang);
+      if (arc.length < 10) return [];
       return [
         {
           type: "Feature",
@@ -886,14 +886,14 @@ function addThematic(data) {
     type: "symbol",
     source: "ring-label-arcs",
     layout: {
-      "symbol-placement": "line",
-      "symbol-spacing": 12000,
+      "symbol-placement": "line-center",
+      "symbol-spacing": 1,
       "text-field": ["get", "label"],
       "text-size": ["interpolate", ["linear"], ["zoom"], 8, 13, 10, 15.5, 12, 18],
       "text-font": FONT_BOLD,
-      "text-max-angle": 70,
+      "text-max-angle": 80,
       "text-padding": 0,
-      "text-letter-spacing": 0.08,
+      "text-letter-spacing": 0.05,
       "text-keep-upright": false,
       "text-rotation-alignment": "map",
       "text-pitch-alignment": "viewport",
