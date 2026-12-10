@@ -1,7 +1,7 @@
 import { chapters } from "./story.js";
 
 const maplibregl = window.maplibregl;
-const ASSET = "27";
+const ASSET = "28";
 const CREDIT = "© OpenStreetMap · Esri · OpenFreeMap";
 const LIBERTY = "https://tiles.openfreemap.org/styles/liberty";
 const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
@@ -9,16 +9,17 @@ const FONT_REG = ["Noto Sans Regular"];
 const FONT_BOLD = ["Noto Sans Bold"];
 const TOUR_KEY = "wch-tour-done";
 
-/* Plate symbology from qgis/build_plates.py — calm greens, not neon web greens. */
+/* Web rings: brighter than print-plate greens so they stay readable on dark tiles + change raster. */
 const ZONE_GREENS = {
-  central: "#005a32",
-  intermediate: "#238b45",
-  distant: "#74c476",
+  central: "#22c55e",
+  intermediate: "#4ade80",
+  distant: "#86efac",
 };
-const RING_CASING = "#12100e";
+const RING_HALO = "#f7f2e8";
+const RING_CASING = "#0c0a08";
 const UNDERLAY = "#1a1814";
-const EDGE = "#e8e2d8";
-const LGA_LINE = "#9a9186";
+const EDGE = "#d9d0c2";
+const LGA_LINE = "#8a8176";
 const STAR_YELLOW = "#ffd600";
 const PLACE_INK = "#efe8dc";
 const PLACE_HALO = "#12100e";
@@ -290,10 +291,13 @@ function applyFilters() {
   if (map.getLayer("zones-fill")) map.setFilter("zones-fill", cityFilter());
   if (map.getLayer("zones-line")) map.setFilter("zones-line", cityFilter());
   const ringFilters = {
+    "rings-halo": ["central"],
     "rings-casing": ["central"],
     rings: ["central"],
+    "rings-dash-halo": ["intermediate"],
     "rings-dash-casing": ["intermediate"],
     "rings-dash": ["intermediate"],
+    "rings-dot-halo": ["distant"],
     "rings-dot-casing": ["distant"],
     "rings-dot": ["distant"],
   };
@@ -347,6 +351,9 @@ function setLayerVisibility() {
     change: ["change"],
     zones: ["zones-fill", "zones-line"],
     rings: [
+      "rings-halo",
+      "rings-dash-halo",
+      "rings-dot-halo",
       "rings-casing",
       "rings-dash-casing",
       "rings-dot-casing",
@@ -467,18 +474,17 @@ function densifyRings(fc) {
   };
 }
 
-/** NE arc slice so ring labels visibly bend instead of sitting on a flat east–west chord. */
+/** Long NE arc so “Zone · km” glyphs bend with the ring instead of sitting flat. */
 function ringLabelArcs(fc) {
   return {
     type: "FeatureCollection",
     features: (fc?.features || []).flatMap((f) => {
       if (f.geometry?.type !== "LineString") return [];
-      const coords = densifyRingCoords(f.geometry.coordinates, 0.00025);
-      if (coords.length < 8) return [];
+      const coords = densifyRingCoords(f.geometry.coordinates, 0.00018);
+      if (coords.length < 12) return [];
       const n = coords.length - 1; // closed ring
-      // Long NE–E arc so the full “Zone · km” string fits and still bends.
-      const start = Math.floor(n * 0.05);
-      const end = Math.max(start + 24, Math.floor(n * 0.42));
+      const start = Math.floor(n * 0.02);
+      const end = Math.max(start + 40, Math.floor(n * 0.48));
       return [
         {
           type: "Feature",
@@ -748,12 +754,47 @@ function addThematic(data) {
     },
     paint: {
       "line-color": LGA_LINE,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.35, 11, 0.55, 13, 0.7],
-      "line-opacity": 0.42,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.25, 11, 0.4, 13, 0.55],
+      "line-opacity": 0.32,
     },
   });
-  // Dark casing + plate greens — readable without a bright cream tube.
+  // Cream halo + dark casing + bright green core — readable on dark tiles and change colours.
   const ringLineLayout = { "line-join": "round", "line-cap": "round" };
+  add({
+    id: "rings-halo",
+    type: "line",
+    source: "rings",
+    layout: ringLineLayout,
+    paint: {
+      "line-color": RING_HALO,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 9, 12, 12],
+      "line-opacity": 0.92,
+    },
+  });
+  add({
+    id: "rings-dash-halo",
+    type: "line",
+    source: "rings",
+    layout: ringLineLayout,
+    paint: {
+      "line-color": RING_HALO,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 8.5, 12, 11],
+      "line-opacity": 0.9,
+      "line-dasharray": [2.4, 1.2],
+    },
+  });
+  add({
+    id: "rings-dot-halo",
+    type: "line",
+    source: "rings",
+    layout: ringLineLayout,
+    paint: {
+      "line-color": RING_HALO,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 8, 12, 10.5],
+      "line-opacity": 0.88,
+      "line-dasharray": [1.0, 1.3],
+    },
+  });
   add({
     id: "rings-casing",
     type: "line",
@@ -761,8 +802,8 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": RING_CASING,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5.5, 12, 7.5],
-      "line-opacity": 0.95,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 6.5, 12, 8.5],
+      "line-opacity": 1,
     },
   });
   add({
@@ -772,9 +813,9 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": RING_CASING,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 12, 7],
-      "line-opacity": 0.92,
-      "line-dasharray": [2.2, 1.4],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 6, 12, 8],
+      "line-opacity": 1,
+      "line-dasharray": [2.4, 1.2],
     },
   });
   add({
@@ -784,9 +825,9 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": RING_CASING,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 4.5, 12, 6.5],
-      "line-opacity": 0.9,
-      "line-dasharray": [0.9, 1.5],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5.5, 12, 7.5],
+      "line-opacity": 1,
+      "line-dasharray": [1.0, 1.3],
     },
   });
   add({
@@ -796,7 +837,7 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": ZONE_GREENS.central,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3.2, 12, 4.2],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3.8, 12, 5.2],
       "line-opacity": 1,
     },
   });
@@ -807,8 +848,8 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": ZONE_GREENS.intermediate,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2.8, 12, 3.6],
-      "line-dasharray": [2.2, 1.4],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3.4, 12, 4.6],
+      "line-dasharray": [2.4, 1.2],
       "line-opacity": 1,
     },
   });
@@ -819,25 +860,25 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": ZONE_GREENS.distant,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2.4, 12, 3.2],
-      "line-dasharray": [0.9, 1.5],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3.0, 12, 4.2],
+      "line-dasharray": [1.0, 1.3],
       "line-opacity": 1,
     },
   });
-  // Labels on long arc slices so glyphs fit and curve with the ring.
+  // Labels on long densified arcs so glyphs curve with each ring.
   add({
     id: "ring-labels",
     type: "symbol",
     source: "ring-label-arcs",
     layout: {
       "symbol-placement": "line",
-      "symbol-spacing": 5000,
+      "symbol-spacing": 8000,
       "text-field": ["get", "label"],
-      "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11.5, 10, 13.5, 12, 15.5],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 8, 12.5, 10, 14.5, 12, 17],
       "text-font": FONT_BOLD,
-      "text-max-angle": 35,
-      "text-padding": 1,
-      "text-letter-spacing": 0.04,
+      "text-max-angle": 45,
+      "text-padding": 0,
+      "text-letter-spacing": 0.06,
       "text-keep-upright": true,
       "text-rotation-alignment": "map",
       "text-pitch-alignment": "viewport",
@@ -850,13 +891,13 @@ function addThematic(data) {
         "match",
         ["get", "zone"],
         "central",
-        "#a3d9b1",
+        "#ecfdf3",
         "intermediate",
-        "#b7e4c0",
-        "#c7e9c0",
+        "#f0fdf4",
+        "#f7fee7",
       ],
       "text-halo-color": RING_CASING,
-      "text-halo-width": 2.4,
+      "text-halo-width": 2.8,
       "text-halo-blur": 0,
     },
     minzoom: 7,
@@ -867,7 +908,7 @@ function addThematic(data) {
     source: "cities",
     paint: { "fill-color": "#000", "fill-opacity": 0 },
   });
-  // Study outline — readable on dark tiles without dominating.
+  // Study outline — present but quieter than the zone rings.
   add({
     id: "outline",
     type: "line",
@@ -875,8 +916,8 @@ function addThematic(data) {
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": EDGE,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 2.0, 11, 2.6, 13, 3.1],
-      "line-opacity": 0.88,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.25, 11, 1.7, 13, 2.1],
+      "line-opacity": 0.58,
     },
   });
   add({
@@ -1154,6 +1195,9 @@ function popupFromFeature(f, lgaProps) {
 function bindPopup() {
   const hitLayers = [
     "centres",
+    "rings-halo",
+    "rings-dash-halo",
+    "rings-dot-halo",
     "rings-casing",
     "rings-dash-casing",
     "rings-dot-casing",
@@ -1172,6 +1216,9 @@ function bindPopup() {
     "rings-casing",
     "rings-dash-casing",
     "rings-dot-casing",
+    "rings-halo",
+    "rings-dash-halo",
+    "rings-dot-halo",
     "zones-fill",
     "lgas-hit",
     "outline",
