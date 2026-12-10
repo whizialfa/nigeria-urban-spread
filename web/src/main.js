@@ -1,7 +1,7 @@
 import { chapters } from "./story.js";
 
 const maplibregl = window.maplibregl;
-const ASSET = "28";
+const ASSET = "29";
 const CREDIT = "© OpenStreetMap · Esri · OpenFreeMap";
 const LIBERTY = "https://tiles.openfreemap.org/styles/liberty";
 const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
@@ -474,22 +474,37 @@ function densifyRings(fc) {
   };
 }
 
-/** Long NE arc so “Zone · km” glyphs bend with the ring instead of sitting flat. */
+/** Northern arc (bearings ~35°–145°) so glyphs visibly bend over the top of each ring. */
 function ringLabelArcs(fc) {
   return {
     type: "FeatureCollection",
     features: (fc?.features || []).flatMap((f) => {
       if (f.geometry?.type !== "LineString") return [];
-      const coords = densifyRingCoords(f.geometry.coordinates, 0.00018);
-      if (coords.length < 12) return [];
-      const n = coords.length - 1; // closed ring
-      const start = Math.floor(n * 0.02);
-      const end = Math.max(start + 40, Math.floor(n * 0.48));
+      const coords = densifyRingCoords(f.geometry.coordinates, 0.00012);
+      if (coords.length < 16) return [];
+      const ring = coords.slice(0, -1);
+      let sx = 0;
+      let sy = 0;
+      ring.forEach(([x, y]) => {
+        sx += x;
+        sy += y;
+      });
+      const cx = sx / ring.length;
+      const cy = sy / ring.length;
+      // Screen-north is +lat; walk east→north→west so text reads L→R over the crest.
+      const withBearing = ring.map((c, i) => {
+        const ang = (Math.atan2(c[0] - cx, c[1] - cy) * 180) / Math.PI; // 0=N, +90=E
+        return { c, i, ang: ((ang % 360) + 360) % 360 };
+      });
+      const arc = withBearing
+        .filter((p) => p.ang >= 35 && p.ang <= 145)
+        .sort((a, b) => b.ang - a.ang); // E → N → W
+      if (arc.length < 12) return [];
       return [
         {
           type: "Feature",
           properties: { ...f.properties },
-          geometry: { type: "LineString", coordinates: coords.slice(start, end) },
+          geometry: { type: "LineString", coordinates: arc.map((p) => p.c) },
         },
       ];
     }),
@@ -767,8 +782,8 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": RING_HALO,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 9, 12, 12],
-      "line-opacity": 0.92,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 11, 12, 15],
+      "line-opacity": 0.98,
     },
   });
   add({
@@ -778,8 +793,8 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": RING_HALO,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 8.5, 12, 11],
-      "line-opacity": 0.9,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 10.5, 12, 14],
+      "line-opacity": 0.96,
       "line-dasharray": [2.4, 1.2],
     },
   });
@@ -790,8 +805,8 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": RING_HALO,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 8, 12, 10.5],
-      "line-opacity": 0.88,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 10, 12, 13.5],
+      "line-opacity": 0.94,
       "line-dasharray": [1.0, 1.3],
     },
   });
@@ -802,7 +817,7 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": RING_CASING,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 6.5, 12, 8.5],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 7.5, 12, 10],
       "line-opacity": 1,
     },
   });
@@ -813,7 +828,7 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": RING_CASING,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 6, 12, 8],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 7, 12, 9.5],
       "line-opacity": 1,
       "line-dasharray": [2.4, 1.2],
     },
@@ -825,7 +840,7 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": RING_CASING,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5.5, 12, 7.5],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 6.5, 12, 9],
       "line-opacity": 1,
       "line-dasharray": [1.0, 1.3],
     },
@@ -837,7 +852,7 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": ZONE_GREENS.central,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3.8, 12, 5.2],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 4.6, 12, 6.2],
       "line-opacity": 1,
     },
   });
@@ -848,7 +863,7 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": ZONE_GREENS.intermediate,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3.4, 12, 4.6],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 4.2, 12, 5.6],
       "line-dasharray": [2.4, 1.2],
       "line-opacity": 1,
     },
@@ -860,26 +875,26 @@ function addThematic(data) {
     layout: ringLineLayout,
     paint: {
       "line-color": ZONE_GREENS.distant,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3.0, 12, 4.2],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3.8, 12, 5.2],
       "line-dasharray": [1.0, 1.3],
       "line-opacity": 1,
     },
   });
-  // Labels on long densified arcs so glyphs curve with each ring.
+  // Glyphs follow the northern arc — curved baseline, not a flat rotated box.
   add({
     id: "ring-labels",
     type: "symbol",
     source: "ring-label-arcs",
     layout: {
       "symbol-placement": "line",
-      "symbol-spacing": 8000,
+      "symbol-spacing": 12000,
       "text-field": ["get", "label"],
-      "text-size": ["interpolate", ["linear"], ["zoom"], 8, 12.5, 10, 14.5, 12, 17],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 8, 13, 10, 15.5, 12, 18],
       "text-font": FONT_BOLD,
-      "text-max-angle": 45,
+      "text-max-angle": 70,
       "text-padding": 0,
-      "text-letter-spacing": 0.06,
-      "text-keep-upright": true,
+      "text-letter-spacing": 0.08,
+      "text-keep-upright": false,
       "text-rotation-alignment": "map",
       "text-pitch-alignment": "viewport",
       "text-allow-overlap": true,
@@ -897,7 +912,7 @@ function addThematic(data) {
         "#f7fee7",
       ],
       "text-halo-color": RING_CASING,
-      "text-halo-width": 2.8,
+      "text-halo-width": 3.2,
       "text-halo-blur": 0,
     },
     minzoom: 7,
@@ -908,7 +923,7 @@ function addThematic(data) {
     source: "cities",
     paint: { "fill-color": "#000", "fill-opacity": 0 },
   });
-  // Study outline — present but quieter than the zone rings.
+  // Study outline — quieter than the zone rings.
   add({
     id: "outline",
     type: "line",
@@ -916,8 +931,8 @@ function addThematic(data) {
     layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": EDGE,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.25, 11, 1.7, 13, 2.1],
-      "line-opacity": 0.58,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.0, 11, 1.35, 13, 1.7],
+      "line-opacity": 0.45,
     },
   });
   add({
